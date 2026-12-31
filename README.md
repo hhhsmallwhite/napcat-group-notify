@@ -6,6 +6,8 @@
 
 基于 [NapCat](https://github.com/NapNeko/NapCatQQ)（OneBot 11 协议端）的 **QQ 群成员定向私聊通知工具**：给名单上的群成员逐个发送私聊提醒，支持按姓名自动匹配群名片、随机间隔防风控、失败熔断、通路测试。
 
+**v2 工作流**：统一入口 `notify.py`，一键 `run` 串联「自检 → 匹配 → 清单 → 人工确认 → 主号测试 → 发送 → 自动报告」；每次任务独立 run 目录，**断点续跑不重复发送**、plan 冻结消息哈希防止「看过清单又换消息」。详见 [设计文档](docs/specs/2026-12-31-workflow-design.md)。
+
 > **EN** | Send **individual private messages to QQ group members matched by real name**, built on NapCat (OneBot 11). Features: group-card name matching, randomized send intervals, fail-fast circuit breaker, QR login panel with auto-refresh. For class monitors, teachers and community managers who need to reach specific members without spamming the whole group.
 
 > 已在真实班级场景跑通：按名单匹配群成员并批量发送群临时会话，零失败、未触发风控。
@@ -77,27 +79,43 @@ python scripts/qr_server.py --shell <NapCat目录>
 > 最常见的假「二维码过期」：其实已经扫上了，只是手机上没点「确认登录」。
 > 排查永远看 `python scripts/napcat_webui.py status` 里的 `loginPhase`。
 
-### 3. 匹配名单
+### 3. 一键工作流（推荐）
 
 ```bash
-python scripts/match_names.py --list-groups   # 先找群号，写进 config.json
-python scripts/match_names.py                 # 匹配，输出命中/未命中/疑似错字三档
+python notify.py match --list-groups   # 先找群号，写进 config.json
+# 把通知文本写进 message.txt（纯文字，勿含链接/图片）
+python notify.py run                   # 自检 → 匹配清单 → 确认 → 主号测试 → 确认 → 发送 → 报告
 ```
 
-### 4. 测试 → 发送
+`run` 有两处人工确认（清单与消息原文、主号已收到测试）；`--auto` 可跳过并记入报告。
+产物在 `output/runs/<时间戳>/`：`plan.json`（清单+消息哈希）、`results.json`（逐条结果）、`state.json`（阶段）、`report.md`（自动报告）。
+
+### 4. 分阶段执行 / 中断续跑
 
 ```bash
-python scripts/send_messages.py --list   # 过目清单
-python scripts/send_messages.py --test   # 发 1 条给自己人，确认收到
-python scripts/send_messages.py --go     # 正式发送（随机间隔，失败熔断）
+python notify.py doctor    # 环境自检：NapCat 在线、登录账号正确、OneBot 可用、群可访问
+python notify.py match     # 名单匹配诊断：命中/未命中/疑似错字/群内多出
+python notify.py plan      # 生成清单并创建 run 目录
+python notify.py test      # 发 1 条给测试号
+python notify.py send      # 正式发送（已成功者自动跳过，可反复执行）
+python notify.py resume    # 中断后从最近 run 继续（--run-dir 可指定）
+python notify.py report    # 重新生成报告
 ```
+
+旧命令 `scripts/match_names.py`、`scripts/send_messages.py` 仍可使用（兼容薄壳，转发到同一套逻辑）。
 
 ## 脚本一览
 
 | 脚本 | 用途 |
 |---|---|
-| `scripts/match_names.py` | 名单 ↔ 群名片匹配，三档结果 + 疑似 OCR 错字提示 |
-| `scripts/send_messages.py` | 批量群临时会话发送（--list / --test / --go） |
+| `notify.py` | **工作流统一入口**：doctor / match / plan / test / send / resume / report / run |
+| `scripts/workflow.py` | 阶段编排与人工安全闸门 |
+| `scripts/onebot.py` | OneBot 11 HTTP 客户端（唯一 API 封装） |
+| `scripts/names.py` | 名单解析、四档匹配、发送清单规则（撞名跳过、别名需名单内） |
+| `scripts/runstate.py` | run 目录与状态：消息哈希校验、断点续跑去重、最终状态统计 |
+| `scripts/report.py` | 由运行数据自动生成发送报告 |
+| `scripts/match_names.py` | 兼容薄壳（旧命令） |
+| `scripts/send_messages.py` | 兼容薄壳（旧命令 --list / --test / --go） |
 | `scripts/qr_server.py` | 登录面板：二维码自动刷新 + 实时登录阶段 |
 | `scripts/napcat_webui.py` | NapCat WebUI API 客户端（status / ob11 / enable-http） |
 | `scripts/bspatch.py` | 纯 Python BSDIFF40 实现（numpy 加速） |
