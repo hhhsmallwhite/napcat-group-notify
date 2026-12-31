@@ -24,8 +24,10 @@ def load_config(path: str | None = None) -> dict:
             "    请复制 config.example.json 为 config.json 并按注释填写。"
         )
     cfg = json.loads(p.read_text(encoding="utf-8"))
+    # message 不再是必填项：推荐用 message.txt 或 notify.py 的 --message 传入，
+    # 避免旧消息残留误发；config.json 里的 message 仅为向后兼容保留。
     missing = [
-        k for k in ("napcat_shell", "ob11_http", "group_id", "test_user_id", "message")
+        k for k in ("napcat_shell", "ob11_http", "group_id", "test_user_id")
         if k not in cfg
     ]
     if missing:

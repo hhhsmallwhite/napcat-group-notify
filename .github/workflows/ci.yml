@@ -27,7 +27,7 @@ jobs:
 
       - name: Import smoke test
         run: |
-          python -c "import sys; sys.path.insert(0, 'scripts'); import config, bspatch; print('imports ok')"
+          python -c "import sys; sys.path.insert(0, 'scripts'); import config, bspatch, onebot, names, runstate, report, workflow; print('imports ok')"
 
       - name: CLI smoke test (must not require config.json)
         run: |
@@ -35,6 +35,12 @@ jobs:
             echo "--- $s.py --help"
             python scripts/$s.py --help > /dev/null
           done
+          echo "--- notify.py --help"
+          python notify.py --help > /dev/null
 
-      - name: bspatch self-test
-        run: python tests/test_bspatch.py
+      - name: Unit tests (offline)
+        run: |
+          for t in tests/test_*.py; do
+            echo "--- $t"
+            python "$t"
+          done
